@@ -1,0 +1,940 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// USER & AUTHENTICATION MODELS
+// ============================================
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  firstName String
+  lastName  String
+  role      Role     @default(USER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  // Relations
+  projects       Project[]       @relation("ProjectManager")
+  assignedTasks  Task[]          @relation("AssignedTo")
+  createdTasks   Task[]          @relation("CreatedBy")
+  auditLogs      AuditLog[]
+  notifications  Notification[]
+  
+  @@index([email])
+  @@index([role])
+}
+
+enum Role {
+  ADMIN
+  PROJECT_MANAGER
+  SITE_ENGINEER
+  SUPERVISOR
+  WORKER
+  ACCOUNTANT
+  CLIENT
+}
+
+// ============================================
+// PROJECT MANAGEMENT MODELS
+// ============================================
+
+model Project {
+  id          String        @id @default(cuid())
+  name        String
+  description String?
+  code        String        @unique // e.g., "PROJ-2024-001"
+  status      ProjectStatus @default(PLANNING)
+  priority    Priority      @default(MEDIUM)
+  
+  // Dates
+  startDate   DateTime
+  endDate     DateTime?
+  actualEndDate DateTime?
+  
+  // Budget
+  budget      Decimal       @db.Decimal(15, 2)
+  spentAmount Decimal       @default(0) @db.Decimal(15, 2)
+  
+  // Location
+  address     String?
+  city        String?
+  state       String?
+  zipCode     String?
+  latitude    Float?
+  longitude   Float?
+  
+  // Relations
+  managerId   String?
+  manager     User?         @relation("ProjectManager", fields: [managerId], references: [id])
+  
+  phases      ProjectPhase[]
+  tasks       Task[]
+  workers     ProjectWorker[]
+  equipment   EquipmentAssignment[]
+  materials   MaterialOrder[]
+  documents   Document[]
+  milestones  Milestone[]
+  budgets     BudgetItem[]
+  issues      Issue[]
+  
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  
+  @@index([status])
+  @@index([managerId])
+  @@index([code])
+}
+
+enum ProjectStatus {
+  PLANNING
+  BIDDING
+  APPROVED
+  IN_PROGRESS
+  ON_HOLD
+  COMPLETED
+  CANCELLED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+model ProjectPhase {
+  id          String   @id @default(cuid())
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  order       Int
+  startDate   DateTime
+  endDate     DateTime?
+  status      PhaseStatus @default(NOT_STARTED)
+  
+  tasks       Task[]
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@index([projectId])
+}
+
+enum PhaseStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+  ON_HOLD
+}
+
+model Milestone {
+  id          String   @id @default(cuid())
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  dueDate     DateTime
+  completed   Boolean  @default(false)
+  completedAt DateTime?
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@index([projectId])
+}
+
+// ============================================
+// TASK MANAGEMENT
+// ============================================
+
+model Task {
+  id          String      @id @default(cuid())
+  projectId   String
+  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  phaseId     String?
+  phase       ProjectPhase? @relation(fields: [phaseId], references: [id])
+  
+  title       String
+  description String?
+  status      TaskStatus  @default(TODO)
+  priority    Priority    @default(MEDIUM)
+  
+  // Dates
+  startDate   DateTime?
+  dueDate     DateTime?
+  completedAt DateTime?
+  
+  // Estimates
+  estimatedHours Float?
+  actualHours    Float?
+  
+  // Relations
+  assignedToId String?
+  assignedTo   User?       @relation("AssignedTo", fields: [assignedToId], references: [id])
+  createdById  String
+  createdBy    User        @relation("CreatedBy", fields: [createdById], references: [id])
+  
+  subtasks    Subtask[]
+  comments    Comment[]
+  attachments TaskAttachment[]
+  
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  
+  @@index([projectId])
+  @@index([assignedToId])
+  @@index([status])
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  REVIEW
+  COMPLETED
+  BLOCKED
+}
+
+model Subtask {
+  id        String  @id @default(cuid())
+  taskId    String
+  task      Task    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  title     String
+  completed Boolean @default(false)
+  order     Int     @default(0)
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@index([taskId])
+}
+
+// ============================================
+// WORKER MANAGEMENT
+// ============================================
+
+model Worker {
+  id        String  @id @default(cuid())
+  employeeId String @unique
+  firstName String
+  lastName  String
+  email     String? @unique
+  phone     String?
+  position  String?
+  skillLevel SkillLevel @default(MID_LEVEL)
+  
+  // Trade/Specialization
+  trade     String? // e.g., "Electrician", "Plumber", "Carpenter"
+  certifications String[] // Array of certification names
+  
+  // Employment
+  hireDate  DateTime
+  endDate   DateTime?
+  hourlyRate Decimal @db.Decimal(10, 2)
+  status    WorkerStatus @default(ACTIVE)
+  
+  // Relations
+  projectAssignments ProjectWorker[]
+  timeEntries        TimeEntry[]
+  trainings          Training[]
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@index([employeeId])
+  @@index([status])
+  @@index([trade])
+}
+
+enum SkillLevel {
+  APPRENTICE
+  JUNIOR
+  MID_LEVEL
+  SENIOR
+  MASTER
+}
+
+enum WorkerStatus {
+  ACTIVE
+  ON_LEAVE
+  TERMINATED
+  ASSIGNED
+}
+
+model ProjectWorker {
+  id        String   @id @default(cuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  workerId  String
+  worker    Worker   @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  
+  role      String? // Role in this specific project
+  assignedDate DateTime @default(now())
+  endDate   DateTime?
+  hoursWorked Float   @default(0)
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@unique([projectId, workerId])
+  @@index([projectId])
+  @@index([workerId])
+}
+
+model TimeEntry {
+  id        String   @id @default(cuid())
+  workerId  String
+  worker    Worker   @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  
+  date      DateTime @db.Date
+  clockIn   DateTime
+  clockOut  DateTime?
+  hours     Float
+  notes     String?
+  
+  // Optional task linking
+  taskId    String?
+  
+  approved  Boolean  @default(false)
+  approvedBy String?
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@index([workerId])
+  @@index([date])
+}
+
+// ============================================
+// EQUIPMENT MANAGEMENT
+// ============================================
+
+model Equipment {
+  id          String        @id @default(cuid())
+  name        String
+  type        EquipmentType
+  model       String?
+  serialNumber String?      @unique
+  manufacturer String?
+  purchaseDate DateTime?
+  purchasePrice Decimal?    @db.Decimal(15, 2)
+  
+  status      EquipmentStatus @default(AVAILABLE)
+  condition   EquipmentCondition @default(GOOD)
+  
+  // Location tracking
+  currentLocation String?
+  latitude    Float?
+  longitude   Float?
+  
+  // Maintenance
+  lastMaintenance DateTime?
+  nextMaintenance DateTime?
+  maintenanceIntervalDays Int?
+  
+  // Utilization
+  totalHoursUsed Float     @default(0)
+  
+  // Relations
+  assignments   EquipmentAssignment[]
+  maintenanceLogs MaintenanceLog[]
+  
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  
+  @@index([status])
+  @@index([type])
+}
+
+enum EquipmentType {
+  EXCAVATOR
+  BULLDOZER
+  CRANE
+  LOADER
+  TRUCK
+  COMPACTOR
+  GENERATOR
+  PUMP
+  MIXER
+  OTHER
+}
+
+enum EquipmentStatus {
+  AVAILABLE
+  IN_USE
+  UNDER_MAINTENANCE
+  BROKEN
+  RETIRED
+}
+
+enum EquipmentCondition {
+  EXCELLENT
+  GOOD
+  FAIR
+  POOR
+}
+
+model EquipmentAssignment {
+  id          String   @id @default(cuid())
+  equipmentId String
+  equipment   Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  projectId   String
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  assignedDate DateTime @default(now())
+  endDate     DateTime?
+  assignedBy  String?
+  
+  notes       String?
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@index([equipmentId])
+  @@index([projectId])
+}
+
+model MaintenanceLog {
+  id          String   @id @default(cuid())
+  equipmentId String
+  equipment   Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  
+  type        MaintenanceType
+  description String
+  performedBy String?
+  performedAt DateTime @default(now())
+  
+  cost        Decimal? @db.Decimal(10, 2)
+  partsReplaced String[]
+  
+  nextMaintenance DateTime?
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@index([equipmentId])
+}
+
+enum MaintenanceType {
+  ROUTINE
+  REPAIR
+  INSPECTION
+  EMERGENCY
+}
+
+// ============================================
+// MATERIAL & INVENTORY MANAGEMENT
+// ============================================
+
+model Material {
+  id          String   @id @default(cuid())
+  name        String
+  category    MaterialCategory
+  sku         String?  @unique
+  description String?
+  
+  unit        String   // e.g., "kg", "m", "pieces"
+  unitPrice   Decimal  @db.Decimal(10, 2)
+  
+  // Inventory
+  quantityInStock Float  @default(0)
+  reorderLevel  Float  @default(0)
+  warehouseLocation String?
+  
+  // Relations
+  orders      MaterialOrderItem[]
+  inventoryLogs InventoryLog[]
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@index([category])
+  @@index([sku])
+}
+
+enum MaterialCategory {
+  CONCRETE
+  STEEL
+  WOOD
+  BRICK
+  CEMENT
+  SAND
+  GRAVEL
+  PAINT
+  ELECTRICAL
+  PLUMBING
+  SAFETY
+  TOOLS
+  OTHER
+}
+
+model MaterialOrder {
+  id          String        @id @default(cuid())
+  projectId   String
+  project     Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  orderNumber String        @unique
+  status      OrderStatus   @default(PENDING)
+  priority    Priority      @default(MEDIUM)
+  
+  orderDate   DateTime      @default(now())
+  expectedDelivery DateTime?
+  actualDelivery DateTime?
+  
+  vendorName  String?
+  vendorContact String?
+  
+  totalAmount Decimal       @default(0) @db.Decimal(15, 2)
+  
+  items       MaterialOrderItem[]
+  
+  notes       String?
+  
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  
+  @@index([projectId])
+  @@index([status])
+  @@index([orderNumber])
+}
+
+enum OrderStatus {
+  PENDING
+  APPROVED
+  ORDERED
+  IN_TRANSIT
+  DELIVERED
+  CANCELLED
+}
+
+model MaterialOrderItem {
+  id          String   @id @default(cuid())
+  orderId     String
+  order       MaterialOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  materialId  String
+  material    Material  @relation(fields: [materialId], references: [id])
+  
+  quantity    Float
+  unitPrice   Decimal   @db.Decimal(10, 2)
+  totalPrice  Decimal   @db.Decimal(10, 2)
+  
+  receivedQuantity Float @default(0)
+  
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  
+  @@index([orderId])
+  @@index([materialId])
+}
+
+model InventoryLog {
+  id          String   @id @default(cuid())
+  materialId  String
+  material    Material  @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  
+  type        InventoryTransactionType
+  quantity    Float
+  balanceAfter Float
+  
+  reference   String? // Order ID, Project ID, etc.
+  notes       String?
+  performedBy String?
+  
+  createdAt   DateTime @default(now())
+  
+  @@index([materialId])
+  @@index([type])
+}
+
+enum InventoryTransactionType {
+  PURCHASE
+  USAGE
+  RETURN
+  ADJUSTMENT
+  TRANSFER
+}
+
+// ============================================
+// FINANCIAL MANAGEMENT
+// ============================================
+
+model BudgetItem {
+  id          String   @id @default(cuid())
+  projectId   String
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  category    BudgetCategory
+  description String
+  plannedAmount Decimal @db.Decimal(15, 2)
+  actualAmount  Decimal @default(0) @db.Decimal(15, 2)
+  
+  notes       String?
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  
+  @@index([projectId])
+  @@index([category])
+}
+
+enum BudgetCategory {
+  LABOR
+  MATERIALS
+  EQUIPMENT
+  SUBCONTRACTORS
+  PERMITS
+  UTILITIES
+  OVERHEAD
+  CONTINGENCY
+  OTHER
+}
+
+model Invoice {
+  id          String        @id @default(cuid())
+  projectId   String
+  project     Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  invoiceNumber String      @unique
+  status        InvoiceStatus @default(DRAFT)
+  
+  issueDate   DateTime      @default(now())
+  dueDate     DateTime
+  paidDate    DateTime?
+  
+  subtotal    Decimal       @db.Decimal(15, 2)
+  taxRate     Float         @default(0)
+  taxAmount   Decimal       @default(0) @db.Decimal(15, 2)
+  totalAmount Decimal       @db.Decimal(15, 2)
+  amountPaid  Decimal       @default(0) @db.Decimal(15, 2)
+  
+  billTo      String?
+  billToAddress String?
+  
+  items       InvoiceItem[]
+  payments    Payment[]
+  
+  notes       String?
+  
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  
+  @@index([projectId])
+  @@index([status])
+  @@index([invoiceNumber])
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+model InvoiceItem {
+  id          String   @id @default(cuid())
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  
+  description String
+  quantity    Float
+  unitPrice   Decimal   @db.Decimal(10, 2)
+  amount      Decimal   @db.Decimal(10, 2)
+  
+  @@index([invoiceId])
+}
+
+model Payment {
+  id          String        @id @default(cuid())
+  invoiceId   String
+  invoice     Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  
+  amount      Decimal       @db.Decimal(15, 2)
+  paymentDate DateTime      @default(now())
+  method      PaymentMethod
+  reference   String?       // Check number, transaction ID, etc.
+  notes       String?
+  
+  createdAt   DateTime      @default(now())
+  
+  @@index([invoiceId])
+}
+
+enum PaymentMethod {
+  CASH
+  CHECK
+  BANK_TRANSFER
+  CREDIT_CARD
+  OTHER
+}
+
+// ============================================
+// DOCUMENT & COMMUNICATION
+// ============================================
+
+model Document {
+  id          String        @id @default(cuid())
+  projectId   String
+  project     Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  title       String
+  description String?
+  type        DocumentType
+  category    String?
+  
+  fileName    String
+  fileSize    Int?          // in bytes
+  mimeType    String?
+  url         String?       // Cloud storage URL
+  
+  uploadedBy  String?
+  version     Int           @default(1)
+  
+  tags        String[]
+  
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  
+  @@index([projectId])
+  @@index([type])
+}
+
+enum DocumentType {
+  DRAWING
+  SPECIFICATION
+  CONTRACT
+  PERMIT
+  REPORT
+  PHOTO
+  VIDEO
+  SPREADSHEET
+  PRESENTATION
+  OTHER
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  taskId    String?
+  task      Task?    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  
+  content   String
+  authorId  String
+  parentId  String?
+  parent    Comment? @relation("CommentReplies", fields: [parentId], references: [id])
+  replies   Comment[] @relation("CommentReplies")
+  
+  edited    Boolean  @default(false)
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  
+  @@index([taskId])
+  @@index([authorId])
+}
+
+model TaskAttachment {
+  id        String   @id @default(cuid())
+  taskId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  
+  fileName  String
+  fileSize  Int?
+  mimeType  String?
+  url       String
+  
+  uploadedBy String?
+  
+  createdAt DateTime @default(now())
+  
+  @@index([taskId])
+}
+
+// ============================================
+// SAFETY & COMPLIANCE
+// ============================================
+
+model Issue {
+  id          String        @id @default(cuid())
+  projectId   String
+  project     Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  
+  type        IssueType
+  title       String
+  description String
+  severity    Severity      @default(MEDIUM)
+  status      IssueStatus   @default(OPEN)
+  
+  reportedBy  String?
+  assignedTo  String?
+  
+  location    String?
+  photoUrls   String[]
+  
+  resolvedAt  DateTime?
+  resolution  String?
+  
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  
+  @@index([projectId])
+  @@index([status])
+  @@index([type])
+}
+
+enum IssueType {
+  SAFETY_HAZARD
+  QUALITY_ISSUE
+  DELAY
+  COST_OVERRUN
+  RESOURCE_SHORTAGE
+  DESIGN_CHANGE
+  WEATHER
+  OTHER
+}
+
+enum Severity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum IssueStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+model SafetyInspection {
+  id          String        @id @default(cuid())
+  projectId   String
+  
+  inspectionType String
+  inspector   String
+  inspectionDate DateTime
+  
+  passed      Boolean
+  findings    String?
+  correctiveActions String[]
+  followUpDate DateTime?
+  
+  photos      String[]
+  
+  createdAt   DateTime      @default(now())
+  
+  @@index([projectId])
+}
+
+model Training {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  type        String   // e.g., "Safety", "Equipment", "Compliance"
+  
+  requiredFor String[] // Roles or trades that need this training
+  
+  validForDays Int?
+  
+  completions TrainingCompletion[]
+  
+  createdAt   DateTime @default(now())
+  
+  @@index([type])
+}
+
+model TrainingCompletion {
+  id          String   @id @default(cuid())
+  trainingId  String
+  training    Training @relation(fields: [trainingId], references: [id], onDelete: Cascade)
+  workerId    String
+  worker      Worker   @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  
+  completedAt DateTime @default(now())
+  expiresAt   DateTime?
+  certificateUrl String?
+  score       Float?
+  
+  @@unique([trainingId, workerId])
+}
+
+// ============================================
+// NOTIFICATIONS & AUDIT
+// ============================================
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  type      NotificationType
+  title     String
+  message   String
+  
+  read      Boolean  @default(false)
+  readAt    DateTime?
+  
+  relatedType String? // e.g., "Project", "Task"
+  relatedId   String?
+  
+  createdAt DateTime @default(now())
+  
+  @@index([userId])
+  @@index([read])
+}
+
+enum NotificationType {
+  TASK_ASSIGNED
+  TASK_DUE_SOON
+  TASK_OVERDUE
+  PROJECT_UPDATE
+  MESSAGE
+  ALERT
+  REMINDER
+  SYSTEM
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  
+  action    AuditAction
+  entityType String
+  entityId  String
+  
+  changes   Json?    // Before/after values
+  metadata  Json?
+  
+  ipAddress String?
+  userAgent String?
+  
+  createdAt DateTime @default(now())
+  
+  @@index([userId])
+  @@index([entityType, entityId])
+  @@index([action])
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  LOGIN
+  LOGOUT
+  EXPORT
+  IMPORT
+  OTHER
+}
