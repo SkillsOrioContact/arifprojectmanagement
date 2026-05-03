@@ -1,10 +1,33 @@
+/**
+ * Utility Functions
+ * 
+ * Common helper functions for formatting, validation, and UI operations
+ * in the Construction Management System.
+ */
+
 import { type ClassValue, clsx } from 'clsx'
 import { twMerge } from 'tailwind-merge'
 
+// ============================================================================
+// CSS Class Utilities
+// ============================================================================
+
+/**
+ * Merges Tailwind CSS classes with clsx for conditional class names
+ * @param inputs - Array of class values to merge
+ */
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
+// ============================================================================
+// Formatting Functions
+// ============================================================================
+
+/**
+ * Formats a date to a human-readable string (e.g., "Jan 15, 2024")
+ * @param date - Date or ISO string to format
+ */
 export function formatDate(date: Date | string): string {
   return new Intl.DateTimeFormat('en-US', {
     month: 'short',
@@ -13,6 +36,10 @@ export function formatDate(date: Date | string): string {
   }).format(new Date(date))
 }
 
+/**
+ * Formats a number as USD currency
+ * @param amount - Amount to format
+ */
 export function formatCurrency(amount: number): string {
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
@@ -20,6 +47,10 @@ export function formatCurrency(amount: number): string {
   }).format(amount)
 }
 
+/**
+ * Formats a number as a percentage
+ * @param value - Percentage value (0-100)
+ */
 export function formatPercentage(value: number): string {
   return new Intl.NumberFormat('en-US', {
     style: 'percent',
@@ -28,11 +59,24 @@ export function formatPercentage(value: number): string {
   }).format(value / 100)
 }
 
+/**
+ * Calculates progress percentage
+ * @param current - Current value
+ * @param total - Total value
+ */
 export function calculateProgress(current: number, total: number): number {
   if (total === 0) return 0
   return Math.round((current / total) * 100)
 }
 
+// ============================================================================
+// UI Helper Functions - Status and priority color mappings
+// ============================================================================
+
+/**
+ * Returns Tailwind CSS classes for status badges based on status value
+ * @param status - Status string (e.g., 'IN_PROGRESS', 'COMPLETED')
+ */
 export function getStatusColor(status: string): string {
   const colors: Record<string, string> = {
     // Project Status
@@ -90,6 +134,10 @@ export function getStatusColor(status: string): string {
   return colors[status] || 'bg-gray-100 text-gray-800'
 }
 
+/**
+ * Returns Tailwind CSS text color classes for priority
+ * @param priority - Priority string (e.g., 'HIGH', 'CRITICAL')
+ */
 export function getPriorityColor(priority: string): string {
   const colors: Record<string, string> = {
     LOW: 'text-blue-600',
@@ -101,17 +149,36 @@ export function getPriorityColor(priority: string): string {
   return colors[priority] || 'text-gray-600'
 }
 
+// ============================================================================
+// String Utilities
+// ============================================================================
+
+/**
+ * Truncates a string to specified length with ellipsis
+ * @param str - String to truncate
+ * @param length - Maximum length
+ */
 export function truncate(str: string, length: number): string {
   if (str.length <= length) return str
   return str.slice(0, length) + '...'
 }
 
+// ============================================================================
+// ID Generation Utilities
+// ============================================================================
+
+/**
+ * Generates a unique project code in format PROJ-YYYY-XXX
+ */
 export function generateProjectCode(): string {
   const year = new Date().getFullYear()
   const random = Math.floor(Math.random() * 900) + 100
   return `PROJ-${year}-${random}`
 }
 
+/**
+ * Generates a unique order number in format ORD-YYYYMM-XXXX
+ */
 export function generateOrderNumber(): string {
   const date = new Date()
   const year = date.getFullYear()
@@ -120,6 +187,9 @@ export function generateOrderNumber(): string {
   return `ORD-${year}${month}-${random}`
 }
 
+/**
+ * Generates a unique invoice number in format INV-YYYYMM-XXXX
+ */
 export function generateInvoiceNumber(): string {
   const date = new Date()
   const year = date.getFullYear()

@@ -1,5 +1,17 @@
+/**
+ * Prisma Query Helpers
+ * 
+ * This module provides reusable query configurations, helpers, and validation
+ * for database operations in the Construction Management System.
+ */
+
 import { Prisma } from '@prisma/client'
 
+// ============================================================================
+// Include Configurations - For eager loading related data
+// ============================================================================
+
+/** Project include configuration with manager and relation counts */
 export const projectInclude = {
   manager: {
     select: {
@@ -19,6 +31,7 @@ export const projectInclude = {
   },
 }
 
+/** Task include configuration with assignments and relation counts */
 export const taskInclude = {
   assignedTo: {
     select: {
@@ -57,6 +70,7 @@ export const taskInclude = {
   },
 }
 
+/** Worker include configuration with project assignments and counts */
 export const workerInclude = {
   projectAssignments: {
     include: {
@@ -77,6 +91,7 @@ export const workerInclude = {
   },
 }
 
+/** Equipment include configuration with assignments and recent maintenance logs */
 export const equipmentInclude = {
   assignments: {
     include: {
@@ -97,6 +112,7 @@ export const equipmentInclude = {
   },
 }
 
+/** Material include configuration with orders and recent inventory logs */
 export const materialInclude = {
   orders: {
     include: {
@@ -117,6 +133,7 @@ export const materialInclude = {
   },
 }
 
+/** Invoice include configuration with items, payments, and project info */
 export const invoiceInclude = {
   items: true,
   payments: {
@@ -133,6 +150,7 @@ export const invoiceInclude = {
   },
 }
 
+/** Issue include configuration with project info */
 export const issueInclude = {
   project: {
     select: {
@@ -143,15 +161,27 @@ export const issueInclude = {
   },
 }
 
-// Prisma query helpers
-export const whereStatus = (model: string, status: string) => {
-  return {
-    status,
-  }
-}
+// ============================================================================
+// Query Helper Functions - For building dynamic queries
+// ============================================================================
 
+/**
+ * Creates a status filter for Prisma queries
+ * @param model - The model name (unused, kept for API compatibility)
+ * @param status - The status value to filter by
+ */
+export const whereStatus = (model: string, status: string) => ({
+  status,
+})
+
+/**
+ * Creates a date range filter for Prisma queries
+ * @param field - The field name to filter on
+ * @param startDate - Optional start date (inclusive)
+ * @param endDate - Optional end date (inclusive)
+ */
 export const whereDateRange = (field: string, startDate?: Date, endDate?: Date) => {
-  const where: any = {}
+  const where: Record<string, any> = {}
   
   if (startDate && endDate) {
     where[field] = {
@@ -167,20 +197,29 @@ export const whereDateRange = (field: string, startDate?: Date, endDate?: Date) 
   return where
 }
 
-export const pagination = (page: number = 1, limit: number = 10) => {
-  return {
-    skip: (page - 1) * limit,
-    take: limit,
-  }
-}
+/**
+ * Creates pagination parameters for Prisma queries
+ * @param page - Current page number (1-indexed)
+ * @param limit - Number of items per page
+ */
+export const pagination = (page: number = 1, limit: number = 10) => ({
+  skip: (page - 1) * limit,
+  take: limit,
+})
 
-export const sorting = (sortBy: string = 'createdAt', sortOrder: 'asc' | 'desc' = 'desc') => {
-  return {
-    [sortBy]: sortOrder,
-  }
-}
+/**
+ * Creates sorting parameters for Prisma queries
+ * @param sortBy - Field to sort by
+ * @param sortOrder - Sort direction ('asc' or 'desc')
+ */
+export const sorting = (sortBy: string = 'createdAt', sortOrder: 'asc' | 'desc' = 'desc') => ({
+  [sortBy]: sortOrder,
+})
 
-// Validation helpers
+// ============================================================================
+// Validation Helpers - Enum values from Prisma schema
+// ============================================================================
+
 export const validProjectStatuses = Prisma.EnumProjectStatus._values
 export const validTaskStatuses = Prisma.EnumTaskStatus._values
 export const validPriorities = Prisma.EnumPriority._values
